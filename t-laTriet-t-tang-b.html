@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Windy Tree with Couple</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js"></script>
+    <style>
+        body { margin: 0; background-color: #fdfae6; overflow: hidden; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        canvas { display: block; position: absolute; top: 0; left: 0; }
+        #gui { position: relative; z-index: 10; display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+        .heart-icon { width: 60px; fill: #ff2d55; filter: drop-shadow(0 0 10px rgba(255,45,85,0.3)); transform-origin: center; }
+        .click-text { display: block; color: #ff2d55; font-size: 14px; font-weight: bold; font-family: 'Segoe UI', sans-serif; margin-top: 10px; text-transform: uppercase; letter-spacing: 1px; }
+
+        /* --- CSS CHO HÌNH ẢNH CẶP ĐÔI (MỚI) --- */
+        #couple-image {
+            position: absolute;
+            /* Vị trí ban đầu ở giữa dưới cùng, ẩn đi */
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-150%); /* Đẩy sang trái của gốc cây */
+            width: 150px; /* Điều chỉnh kích thước hình ảnh */
+            height: auto;
+            z-index: 5; /* Nằm dưới click me nhưng trên canvas một chút nếu cần */
+            opacity: 0; /* Bắt đầu ẩn */
+            transition: opacity 1s ease-in-out; /* Hiệu ứng hiện dần mượt mà bằng CSS */
+            pointer-events: none; /* Không ngăn cản việc click vào 'Click me' ban đầu */
+        }
+    </style>
+</head>
+<body>
+
+<div id="gui">
+    <svg class="heart-icon" viewBox="0 0 32 32">
+        <path id="morph-path" d="M16,28.5 C16,28.5 3,20.5 3,12 C3,8 6,5 10,5 C13,5 15,7 16,9 C17,7 19,5 22,5 C26,5 29,8 29,12 C29,20.5 16,28.5 16,28.5" />
+    </svg>
+    <span class="click-text">Click</span>
+</div>
+
+<img id="couple-image" src="couple.png" alt="Cặp đôi">
+
+<canvas id="treeCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('treeCanvas');
+    const ctx = canvas.getContext('2d');
+    const gui = document.getElementById('gui');
+    const morphPath = document.getElementById('morph-path');
+    const coupleImage = document.getElementById('couple-image'); // (MỚI)
+    
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    const circlePath = "M16,24 C11.5,24 8,20.5 8,16 C8,11.5 11.5,8 16,8 C20.5,8 24,11.5 24,16 C24,20.5 20.5,24 16,24";
+    const colors = ['#ff7675', '#fab1a0', '#fd79a8', '#ff2d55', '#ef5777'];
+    let branches = [], leaves = [], fallingLeaves = [];
+    let treeOffset = { x: 0 }; 
+
+    class Branch {
+        constructor(x, y, len, angle, width, delay) {
+            this.startX = x; this.startY = y;
+            this.len = len; this.angle = angle;
+            this.widthStart = width; this.widthEnd = width * 0.6;
+            this.delay = delay; this.currentLen = 0;
+            this.endX = x + len * Math.sin(angle);
+            this.endY = y - len * Math.cos(angle);
+        }
+        draw() {
+            if (this.currentLen <= 0) return;
+            const curX = this.startX + this.currentLen * Math.sin(this.angle);
+            const curY = this.startY - this.currentLen * Math.cos(this.angle);
+            const curWidthEnd = this.widthStart - (this.widthStart - this.widthEnd) * (this.currentLen / this.len);
+            ctx.beginPath();
+            ctx.fillStyle = '#2d1e12';
+            const perpAngle = this.angle + Math.PI / 2;
+            ctx.moveTo(this.startX - (this.widthStart / 2) * Math.sin(perpAngle), this.startY + (this.widthStart / 2) * Math.cos(perpAngle));
+            ctx.lineTo(this.startX + (this.widthStart / 2) * Math.sin(perpAngle), this.startY - (this.widthStart / 2) * Math.cos(perpAngle));
+            ctx.lineTo(curX + (curWidthEnd / 2) * Math.sin(perpAngle), curY - (curWidthEnd / 2) * Math.cos(perpAngle));
+            ctx.lineTo(curX - (curWidthEnd / 2) * Math.sin(perpAngle), curY + (curWidthEnd / 2) * Math.cos(perpAngle));
+            ctx.closePath(); ctx.fill();
+            ctx.beginPath(); ctx.arc(curX, curY, curWidthEnd / 2, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+
+    class Leaf {
+        constructor(x, y, delay) {
+            this.x = x; this.y = y; this.scale = 0;
+            this.targetScale = 1.2 + Math.random() * 0.6;
+            this.color = colors[Math.floor(Math.random() * colors.length)];
+            this.delay = delay; this.rot = Math.random() * Math.PI;
+            this.windOffset = Math.random() * 10; 
+        }
+        draw() {
+            if (this.scale <= 0) return;
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.rot);
+            ctx.scale(this.scale, this.scale);
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.bezierCurveTo(0, -3, -5, -3, -5, 0);
+            ctx.bezierCurveTo(-5, 5, 0, 7, 0, 10);
+            ctx.bezierCurveTo(0, 7, 5, 5, 5, 0);
+            ctx.bezierCurveTo(5, -3, 0, -3, 0, 0);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    function loop() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        ctx.translate(treeOffset.x, 0);
+        
+        branches.forEach(b => b.draw());
+        leaves.forEach(l => l.draw());
+
+        fallingLeaves.forEach((fl, i) => {
+            fl.y += 1.5; 
+            fl.x -= (0.5 + Math.sin(fl.y / 25 + fl.windOffset) * 0.8); 
+            fl.rot += 0.02;
+
+            fl.draw();
+            
+            if (fl.y > canvas.height || fl.x < -canvas.width) {
+                fallingLeaves.splice(i, 1);
+            }
+        });
+        
+        ctx.restore();
+        requestAnimationFrame(loop);
+    }
+
+    gui.onclick = () => {
+        gui.onclick = null;
+        anime({ targets: '#morph-path', d: [{ value: circlePath }], duration: 1000, easing: 'easeInOutExpo' });
+        anime({ targets: '.heart-icon', scale: 0.4, duration: 1000, easing: 'easeInOutExpo' });
+        anime({ targets: '.click-text', opacity: 0, duration: 300 });
+
+        anime({
+            targets: gui,
+            translateY: window.innerHeight / 2 + 150,
+            opacity: [1, 0],
+            duration: 800,
+            delay: 1000,
+            easing: 'easeInCubic',
+            complete: () => {
+                gui.style.display = 'none';
+                startLife();
+            }
+        });
+    };
+
+    function startLife() {
+        const startX = canvas.width / 2;
+        const startY = canvas.height - 10;
+
+        // --- CHO HÌNH ẢNH HIỆN RA KHI CÂY MỌC (MỚI) ---
+        coupleImage.style.opacity = '1';
+        
+        function build(x, y, len, angle, width, delay, depth) {
+            const b = new Branch(x, y, len, angle, width, delay);
+            branches.push(b);
+            if (depth > 3 || (depth > 1 && Math.random() < 0.15)) return;
+            build(b.endX, b.endY, len * 0.7, angle + 0.4, b.widthEnd, delay + 200, depth + 1);
+            build(b.endX, b.endY, len * 0.7, angle - 0.4, b.widthEnd, delay + 200, depth + 1);
+        }
+        build(startX, startY, 170, 0, 50, 0, 0);
+
+        for (let i = 0; i < 1500; i++) {
+            const t = Math.random() * Math.PI * 2;
+            let x = 16 * Math.pow(Math.sin(t), 3) * 14;
+            let y = (13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t)) * -14;
+            const r = Math.sqrt(Math.random());
+            leaves.push(new Leaf(startX + x * r, (startY - 350) + y * r, 1500 + Math.random() * 800));
+        }
+
+        branches.forEach(b => anime({ targets: b, currentLen: b.len, duration: 1800, delay: b.delay, easing: 'easeOutQuart' }));
+        leaves.forEach(l => anime({ targets: l, scale: l.targetScale, duration: 800, delay: l.delay, easing: 'easeOutBack' }));
+
+        loop();
+
+        // --- DI CHUYỂN CẢ CÂY VÀ HÌNH ẢNH SANG PHẢI (CẬP NHẬT) ---
+        anime({
+            targets: treeOffset,
+            x: canvas.width / 4, 
+            duration: 1500,
+            delay: 1800,
+            easing: 'easeOutExpo'
+        });
+        // Di chuyển hình ảnh cặp đôi đồng bộ với cây
+        anime({
+            targets: coupleImage,
+            left: (window.innerWidth / 2) + (canvas.width / 4), // Vị trí tâm mới
+            duration: 1500,
+            delay: 1800,
+            easing: 'easeOutExpo'
+        });
+
+        setInterval(() => {
+            if (leaves.length > 0 && Math.random() > 0.7) {
+                let active = leaves.filter(l => l.scale >= l.targetScale * 0.8);
+                if (active.length > 0) {
+                    let target = active[Math.floor(Math.random() * active.length)];
+                    let fl = new Leaf(target.x, target.y, 0);
+                    fl.scale = target.scale;
+                    fl.color = target.color;
+                    fallingLeaves.push(fl);
+                }
+            }
+        }, 150);
+    }
+</script>
+</body>
+</html>
